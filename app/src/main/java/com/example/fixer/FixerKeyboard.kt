@@ -1,9 +1,13 @@
 package com.example.fixer
 
+import android.content.ClipboardManager
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.LayerDrawable
 import android.inputmethodservice.InputMethodService
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
@@ -19,7 +23,7 @@ import org.json.JSONObject
 import java.util.concurrent.TimeUnit
 
 class FixerKeyboard : InputMethodService() {
-    private val API_KEY = "ВСТАВЬ_КЛЮЧ_GEMINI"
+    private val API_KEY="вставить"
     private val client = OkHttpClient.Builder()
         .connectTimeout(30, TimeUnit.SECONDS)
         .readTimeout(30, TimeUnit.SECONDS)
@@ -28,52 +32,59 @@ class FixerKeyboard : InputMethodService() {
 
     private var russian = false
     private var caps = false
+    private var symbols = false
+    private var emojiPanel = false
 
-    private val ruRows = listOf(
-        "йцукенгшщзхъ",
-        "фывапролджэ",
-        "ячсмитьбю"
+    private val ruRows = listOf("йцукенгшщзхъ", "фывапролджэ", "ячсмитьбю")
+    private val enRows = listOf("qwertyuiop", "asdfghjkl", "zxcvbnm")
+    private val symRows = listOf("1234567890", "-/:;()$&@\"", ".,?!'[]{}")
+    private val emojiRows = listOf(
+        listOf("😀","😃","😄","😁","😆","😅","😂","🤣"),
+        listOf("😊","😇","🙂","😉","😍","🥰","😘","😋"),
+        listOf("😎","🥳","😏","😒","😞","😔","😢","😭"),
+        listOf("😤","😡","🤬","🤯","😳","🥵","🥶","😱")
     )
-    private val enRows = listOf(
-        "qwertyuiop",
-        "asdfghjkl",
-        "zxcvbnm"
-    )
+
+    private val handler = Handler(Looper.getMainLooper())
+    private var repeatRunnable: Runnable? = null
 
     override fun onWindowShown() {
         super.onWindowShown()
         if (Build.VERSION.SDK_INT >= 31) {
-            try {
-                window?.window?.setBackgroundBlurRadius(40)
-            } catch (_: Exception) {}
+            try { window?.window?.setBackgroundBlurRadius(60) } catch (_: Exception) {}
         }
     }
 
-    private fun keyBg(fill: Int, stroke: Int, radius: Float): GradientDrawable {
-        return GradientDrawable().apply {
-            setColor(fill)
+    private fun glassBg(stroke: Int, radius: Float): LayerDrawable {
+        val base = GradientDrawable().apply {
+            orientation = GradientDrawable.Orientation.TOP_BOTTOM
+            colors = intArrayOf(0x55FFFFFF.toInt(), 0x18FFFFFF.toInt())
             cornerRadius = radius
             setStroke(2, stroke)
         }
+        val highlight = GradientDrawable().apply {
+            orientation = GradientDrawable.Orientation.TOP_BOTTOM
+            colors = intArrayOf(0x44FFFFFF.toInt(), 0x00FFFFFF)
+            cornerRadius = radius
+        }
+        return LayerDrawable(arrayOf(base, highlight))
     }
 
     private fun makeKey(
         text: String,
         weight: Float,
-        fill: Int,
-        stroke: Int,
-        textColor: Int = Color.WHITE,
-        textSize: Float = 22f,
+        textSize: Float = 26f,
         onClick: () -> Unit
     ): TextView {
-        val tv = TextView(this).apply {
+        return TextView(this).apply {
             this.text = text
             this.textSize = textSize
             gravity = Gravity.CENTER
-            setTextColor(textColor)
-            background = keyBg(fill, stroke, 28f)
+            setTextColor(Color.WHITE)
+            setShadowLayer(2f, 0f, 1f, 0x80000000.toInt())
+            background = glassBg(0x66FFFFFF.toInt(), 28f)
             layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, weight).apply {
-                setMargins(6, 6, 6, 6)
+                setMargins(3, 4, 3, 4)
             }
             setOnClickListener { onClick() }
             setOnTouchListener { v, e ->
@@ -85,27 +96,107 @@ class FixerKeyboard : InputMethodService() {
                 false
             }
         }
+    }
+
+    private fun makeBackspace(weight: Float): TextView {
+        val tv = makeKey("⌫", weight) {}
+        tv.setOnTouchListener { v, e ->
+            when (e.action) {
+                MotionEvent.ACTION_DOWN -> {
+                    v.animate().scaleX(0.92f).scaleY(0.92f).setDuration(60).start()
+                    currentInputConnection?.deleteSurroundingText(1, 0)
+                    repeatRunnable = object : Runnable {
+                        override fun run() {
+                            currentInputConnection?.deleteSurroundingText(1, 0)
+                            handler.postDelayed(this, 60)
+                        }
+                    }
+                    handler.postDelayed(repeatRunnable!!, 300)
+                }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    v.animate().scaleX(1f).scaleY(1f).setDuration(60).start()
+                    repeatRunnable?.let { handler.removeCallbacks(it) }
+                    repeatRunnable = null
+                }
+            }
+            true
+        }
         return tv
+    }
+
+    private fun pasteClipboard() {
+        try {
+            val cm = getSystemService(CLIPBOARD_SERVICE) as ClipboardManager
+            val text = cm.primaryClip?.getItemAt(0)?.text?.toString()
+            if (!text.isNullOrEmpty()) currentInputConnection?.commitText(text, 1)
+        } catch (_: Exception) {}
     }
 
     override fun onCreateInputView(): View {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(0xB31C1C1E.toInt())
-            setPadding(4, 4, 4, 12)
+            background = GradientDrawable().apply {
+                orientation = GradientDrawable.Orientation.TOP_BOTTOM
+                colors = intArrayOf(0xCC1A1D28.toInt(), 0xE6101218.toInt())
+            }
+            setPadding(2, 2, 2, 10)
         }
 
-        val fixBtn = makeKey(
-            "✨ Исправить", 1f,
-            0xFF2C2C2E.toInt(), 0xFF4A4A4C.toInt()
-        ) { fixText() }
+        val fixBtn = makeKey("✨ Исправить", 1f, 22f) { fixText() }
         fixBtn.layoutParams = LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, 110
-        ).apply { setMargins(6, 6, 6, 8) }
+        ).apply { setMargins(4, 4, 4, 6) }
         root.addView(fixBtn)
 
-        val rows = if (russian) ruRows else enRows
-        val rowHeight = 150
+        val rowHeight = 170
+
+        if (emojiPanel) {
+            for (row in emojiRows) {
+                val rowView = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    layoutParams = LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, rowHeight
+                    )
+                }
+                for (e in row) {
+                    rowView.addView(makeKey(e, 1f, 30f) {
+                        currentInputConnection?.commitText(e, 1)
+                    })
+                }
+                root.addView(rowView)
+            }
+
+            val bottom = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, rowHeight
+                )
+            }
+            bottom.addView(makeKey("ABC", 1.3f, 20f) {
+                emojiPanel = false
+                setInputView(onCreateInputView())
+            })
+            bottom.addView(makeKey("␣", 4f) {
+                currentInputConnection?.commitText(" ", 1)
+            })
+            bottom.addView(makeBackspace(1.3f))
+            bottom.addView(makeKey("⏎", 1.3f) {
+                currentInputConnection?.sendKeyEvent(
+                    android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN, android.view.KeyEvent.KEYCODE_ENTER)
+                )
+                currentInputConnection?.sendKeyEvent(
+                    android.view.KeyEvent(android.view.KeyEvent.ACTION_UP, android.view.KeyEvent.KEYCODE_ENTER)
+                )
+            })
+            root.addView(bottom)
+            return root
+        }
+
+        val rows = when {
+            symbols -> symRows
+            russian -> ruRows
+            else -> enRows
+        }
 
         for ((index, row) in rows.withIndex()) {
             val rowView = LinearLayout(this).apply {
@@ -115,29 +206,21 @@ class FixerKeyboard : InputMethodService() {
                 )
             }
 
-            if (index == 2) {
-                rowView.addView(makeKey("⇧", 1f, 0xFF2C2C2E.toInt(), 0xFF4A4A4C.toInt()) {
+            if (index == 2 && !symbols) {
+                rowView.addView(makeKey("⇧", 1f) {
                     caps = !caps
                     setInputView(onCreateInputView())
                 })
             }
 
             for (ch in row) {
-                rowView.addView(makeKey(
-                    ch.toString(), 1f,
-                    0xFF3A3A3C.toInt(), 0xFF4A4A4C.toInt()
-                ) {
-                    val out = if (caps) ch.toString().uppercase() else ch.toString().lowercase()
+                rowView.addView(makeKey(ch.toString(), 1f) {
+                    val out = if (caps && !symbols) ch.toString().uppercase() else ch.toString()
                     currentInputConnection?.commitText(out, 1)
                 })
             }
 
-            if (index == 2) {
-                rowView.addView(makeKey("⌫", 1f, 0xFF2C2C2E.toInt(), 0xFF4A4A4C.toInt()) {
-                    currentInputConnection?.deleteSurroundingText(1, 0)
-                })
-            }
-
+            if (index == 2) rowView.addView(makeBackspace(1f))
             root.addView(rowView)
         }
 
@@ -148,14 +231,31 @@ class FixerKeyboard : InputMethodService() {
             )
         }
 
-        bottom.addView(makeKey("🌐", 1f, 0xFF2C2C2E.toInt(), 0xFF4A4A4C.toInt(), textSize = 20f) {
+        bottom.addView(makeKey(if (symbols) "ABC" else "123", 1.1f, 18f) {
+            symbols = !symbols
+            emojiPanel = false
+            setInputView(onCreateInputView())
+        })
+        bottom.addView(makeKey("🌐", 1f, 20f) {
             russian = !russian
             setInputView(onCreateInputView())
         })
-        bottom.addView(makeKey("␣", 4f, 0xFF3A3A3C.toInt(), 0xFF4A4A4C.toInt()) {
+        bottom.addView(makeKey("😊", 1f, 22f) {
+            emojiPanel = true
+            symbols = false
+            setInputView(onCreateInputView())
+        })
+        bottom.addView(makeKey("📋", 1f, 20f) { pasteClipboard() })
+        if (!symbols) {
+            bottom.addView(makeKey(",", 0.9f) { currentInputConnection?.commitText(",", 1) })
+        }
+        bottom.addView(makeKey("␣", if (symbols) 3.5f else 2.5f) {
             currentInputConnection?.commitText(" ", 1)
         })
-        bottom.addView(makeKey("⏎", 1.5f, 0xFF2C2C2E.toInt(), 0xFF4A4A4C.toInt(), textSize = 22f) {
+        if (!symbols) {
+            bottom.addView(makeKey(".", 0.9f) { currentInputConnection?.commitText(".", 1) })
+        }
+        bottom.addView(makeKey("⏎", 1.2f, 26f) {
             currentInputConnection?.sendKeyEvent(
                 android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN, android.view.KeyEvent.KEYCODE_ENTER)
             )
