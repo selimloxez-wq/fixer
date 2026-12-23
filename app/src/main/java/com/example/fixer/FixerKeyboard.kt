@@ -16,6 +16,7 @@ import android.view.inputmethod.ExtractedTextRequest
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import android.widget.Toast
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -461,10 +462,21 @@ class FixerKeyboard : InputMethodService() {
                 }
                 val body = json.toString().toRequestBody("application/json".toMediaType())
                 val req = Request.Builder()
-                    .url("https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=$API_KEY")
+                    .url("https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent")
+                    .addHeader("x-goog-api-key", API_KEY)
                     .post(body)
                     .build()
-                val resp = client.newCall(req).execute().body?.string() ?: return@Thread
+                val resp = client.newCall(req).execute().body?.string() ?: ""
+                if (resp.contains("\"error\"")) {
+                    handler.post {
+                        Toast.makeText(
+                            this@FixerKeyboard,
+                            "API error: " + resp.take(300),
+                            Toast.LENGTH_LONG
+                        ).show()
+                    }
+                    return@Thread
+                }
                 val fixed = JSONObject(resp)
                     .optJSONArray("candidates")?.optJSONObject(0)
                     ?.optJSONObject("content")
@@ -475,8 +487,24 @@ class FixerKeyboard : InputMethodService() {
                     ic.deleteSurroundingText(before.length, 0)
                     ic.commitText(fixed, 1)
                     ic.endBatchEdit()
+                } else {
+                    handler.post {
+                        Toast.makeText(
+                            this@FixerKeyboard,
+                            "Пустой ответ: " + resp.take(300),
+                            Toast.LENGTH_LONG
+                        ).show()
+                    }
                 }
-            } catch (_: Exception) {}
+            } catch (e: Exception) {
+                handler.post {
+                    Toast.makeText(
+                        this@FixerKeyboard,
+                        "Ошибка: " + e.message,
+                        Toast.LENGTH_LONG
+                    ).show()
+                }
+            }
         }.start()
     }
 }
