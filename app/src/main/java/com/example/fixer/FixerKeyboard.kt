@@ -54,6 +54,8 @@ class FixerKeyboard : InputMethodService() {
         listOf("😤","😡","🤬","🤯","😳","🥵","🥶","😱")
     )
 
+    private val themeNames = listOf("Синее", "Фиолетовое", "Зелёное", "Розовое", "Тёмное", "Светлое")
+
     private fun theme() = prefs.getInt("theme", 0)
     private fun size() = prefs.getInt("size", 1)
 
@@ -97,27 +99,26 @@ class FixerKeyboard : InputMethodService() {
 
     private fun keyBg(): GradientDrawable {
         val t = theme()
+        val top: Int
+        val bottom: Int
+        val stroke: Int
+        when (t) {
+            0 -> { top = 0x55FFFFFF.toInt(); bottom = 0x18FFFFFF.toInt(); stroke = 0x66FFFFFF.toInt() }
+            1 -> { top = 0x66CC99FF.toInt(); bottom = 0x22AA66FF.toInt(); stroke = 0x80CC99FF.toInt() }
+            2 -> { top = 0x6699FFCC.toInt(); bottom = 0x2255CC88.toInt(); stroke = 0x8099FFCC.toInt() }
+            3 -> { top = 0x66FF99CC.toInt(); bottom = 0x22CC5588.toInt(); stroke = 0x80FF99CC.toInt() }
+            4 -> { top = 0xFF3A3A3C.toInt(); bottom = 0xFF2C2C2E.toInt(); stroke = 0xFF4A4A4C.toInt() }
+            else -> { top = 0xFFFFFFFF.toInt(); bottom = 0xFFE5E5EA.toInt(); stroke = 0xFFCCCCCC.toInt() }
+        }
         return GradientDrawable().apply {
             orientation = GradientDrawable.Orientation.TOP_BOTTOM
-            when (t) {
-                0 -> {
-                    colors = intArrayOf(0x55FFFFFF.toInt(), 0x18FFFFFF.toInt())
-                    setStroke(2, 0x66FFFFFF.toInt())
-                }
-                1 -> {
-                    colors = intArrayOf(0xFF3A3A3C.toInt(), 0xFF2C2C2E.toInt())
-                    setStroke(2, 0xFF4A4A4C.toInt())
-                }
-                else -> {
-                    colors = intArrayOf(0xFFFFFFFF.toInt(), 0xFFE5E5EA.toInt())
-                    setStroke(2, 0xFFCCCCCC.toInt())
-                }
-            }
+            colors = intArrayOf(top, bottom)
+            setStroke(2, stroke)
             cornerRadius = 22f
         }
     }
 
-    private fun keyTextColor(): Int = if (theme() == 2) 0xFF111111.toInt() else Color.WHITE
+    private fun keyTextColor(): Int = if (theme() == 5) 0xFF111111.toInt() else Color.WHITE
 
     private fun makeKey(text: String, weight: Float, textSize: Float): TextView {
         val tv = TextView(this)
@@ -184,13 +185,20 @@ class FixerKeyboard : InputMethodService() {
     }
 
     private fun bgDrawable(): GradientDrawable {
+        val t = theme()
+        val c1: Int
+        val c2: Int
+        when (t) {
+            0 -> { c1 = 0xCC1A1D28.toInt(); c2 = 0xE6101218.toInt() }
+            1 -> { c1 = 0xCC1A1228.toInt(); c2 = 0xE6100818.toInt() }
+            2 -> { c1 = 0xCC12281A.toInt(); c2 = 0xE6081810.toInt() }
+            3 -> { c1 = 0xCC28121A.toInt(); c2 = 0xE6180810.toInt() }
+            4 -> { c1 = 0xFF1C1C1E.toInt(); c2 = 0xFF1C1C1E.toInt() }
+            else -> { c1 = 0xFFE5E5EA.toInt(); c2 = 0xFFD1D1D6.toInt() }
+        }
         return GradientDrawable().apply {
             orientation = GradientDrawable.Orientation.TOP_BOTTOM
-            colors = when (theme()) {
-                0 -> intArrayOf(0xCC1A1D28.toInt(), 0xE6101218.toInt())
-                1 -> intArrayOf(0xFF1C1C1E.toInt(), 0xFF1C1C1E.toInt())
-                else -> intArrayOf(0xFFE5E5EA.toInt(), 0xFFD1D1D6.toInt())
-            }
+            colors = intArrayOf(c1, c2)
         }
     }
 
@@ -211,13 +219,12 @@ class FixerKeyboard : InputMethodService() {
         val rh = rowHeight()
 
         if (settingsPanel) {
-            val themeNames = listOf("Стекло", "Тёмная", "Светлая")
             val sizeNames = listOf("Малый", "Средний", "Большой")
 
-            val themeBtn = makeKey("Тема: ${themeNames[theme()]}", 1f, keyTextSize())
+            val themeBtn = makeKey("Стекло: ${themeNames[theme()]}", 1f, keyTextSize())
             themeBtn.layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, rh)
             themeBtn.setOnClickListener(click {
-                prefs.edit().putInt("theme", (theme() + 1) % 3).apply()
+                prefs.edit().putInt("theme", (theme() + 1) % themeNames.size).apply()
                 setInputView(onCreateInputView())
             })
             root.addView(themeBtn)
