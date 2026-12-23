@@ -5,7 +5,6 @@ import android.content.Context
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.inputmethodservice.InputMethodService
-import android.os.Bundle
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
@@ -105,7 +104,7 @@ class FixerKeyboard : InputMethodService() {
 
     private fun keyTextColor(): Int = if (theme() == 2) 0xFF111111.toInt() else Color.WHITE
 
-    private fun makeKey(text: String, weight: Float, textSize: Float, click: () -> Unit): TextView {
+    private fun makeKey(text: String, weight: Float, textSize: Float): TextView {
         val tv = TextView(this)
         tv.text = text
         tv.textSize = textSize
@@ -114,9 +113,6 @@ class FixerKeyboard : InputMethodService() {
         tv.background = keyBg()
         tv.layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, weight).apply {
             setMargins(4, 5, 4, 5)
-        }
-        tv.setOnClickListener {
-            click()
         }
         return tv
     }
@@ -152,25 +148,28 @@ class FixerKeyboard : InputMethodService() {
             val themeNames = listOf("Стекло", "Тёмная", "Светлая")
             val sizeNames = listOf("Малый", "Средний", "Большой")
 
-            val themeBtn = makeKey("Тема: ${themeNames[theme()]}", 1f, keyTextSize()) {
+            val themeBtn = makeKey("Тема: ${themeNames[theme()]}", 1f, keyTextSize())
+            themeBtn.layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, rh)
+            themeBtn.setOnClickListener {
                 prefs.edit().putInt("theme", (theme() + 1) % 3).apply()
                 setInputView(onCreateInputView())
             }
-            themeBtn.layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, rh)
             root.addView(themeBtn)
 
-            val sizeBtn = makeKey("Размер: ${sizeNames[size()]}", 1f, keyTextSize()) {
+            val sizeBtn = makeKey("Размер: ${sizeNames[size()]}", 1f, keyTextSize())
+            sizeBtn.layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, rh)
+            sizeBtn.setOnClickListener {
                 prefs.edit().putInt("size", (size() + 1) % 3).apply()
                 setInputView(onCreateInputView())
             }
-            sizeBtn.layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, rh)
             root.addView(sizeBtn)
 
-            val backBtn = makeKey("Назад", 1f, keyTextSize()) {
+            val backBtn = makeKey("Назад", 1f, keyTextSize())
+            backBtn.layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, rh)
+            backBtn.setOnClickListener {
                 closePanels()
                 setInputView(onCreateInputView())
             }
-            backBtn.layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, rh)
             root.addView(backBtn)
             return root
         }
@@ -182,17 +181,20 @@ class FixerKeyboard : InputMethodService() {
             val listView = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
             val arr = JSONArray(prefs.getString("clip_history", "[]"))
             if (arr.length() == 0) {
-                listView.addView(makeKey("Пусто", 1f, keyTextSize()) {})
+                val empty = makeKey("Пусто", 1f, keyTextSize())
+                empty.layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, rh)
+                listView.addView(empty)
             } else {
                 for (i in 0 until arr.length()) {
                     val text = arr.optString(i)
                     val preview = if (text.length > 40) text.substring(0, 40) + "…" else text
-                    val b = makeKey(preview.replace("\n", " "), 1f, 18f) {
+                    val b = makeKey(preview.replace("\n", " "), 1f, 18f)
+                    b.layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, rh)
+                    b.setOnClickListener {
                         currentInputConnection?.commitText(text, 1)
                         closePanels()
                         setInputView(onCreateInputView())
                     }
-                    b.layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, rh)
                     listView.addView(b)
                 }
             }
@@ -203,14 +205,18 @@ class FixerKeyboard : InputMethodService() {
                 orientation = LinearLayout.HORIZONTAL
                 layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, rh)
             }
-            bottom.addView(makeKey("Очистить", 1f, 18f) {
+            val clearBtn = makeKey("Очистить", 1f, 18f)
+            clearBtn.setOnClickListener {
                 prefs.edit().putString("clip_history", "[]").apply()
                 setInputView(onCreateInputView())
-            })
-            bottom.addView(makeKey("Назад", 1f, 18f) {
+            }
+            bottom.addView(clearBtn)
+            val backBtn = makeKey("Назад", 1f, 18f)
+            backBtn.setOnClickListener {
                 closePanels()
                 setInputView(onCreateInputView())
-            })
+            }
+            bottom.addView(backBtn)
             root.addView(bottom)
             return root
         }
@@ -219,20 +225,28 @@ class FixerKeyboard : InputMethodService() {
             orientation = LinearLayout.HORIZONTAL
             layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 90)
         }
-        topBar.addView(makeKey("✨ Исправить", 3f, 18f) { fixText() })
-        topBar.addView(makeKey("📋", 0.9f, 20f) {
+        val fixBtn = makeKey("✨ Исправить", 3f, 18f)
+        fixBtn.setOnClickListener { fixText() }
+        topBar.addView(fixBtn)
+
+        val clipBtn = makeKey("📋", 0.9f, 20f)
+        clipBtn.setOnClickListener {
             saveCurrentClipboard()
             clipboardPanel = true
             settingsPanel = false
             emojiPanel = false
             setInputView(onCreateInputView())
-        })
-        topBar.addView(makeKey("⚙", 0.9f, 22f) {
+        }
+        topBar.addView(clipBtn)
+
+        val setBtn = makeKey("⚙", 0.9f, 22f)
+        setBtn.setOnClickListener {
             settingsPanel = true
             clipboardPanel = false
             emojiPanel = false
             setInputView(onCreateInputView())
-        })
+        }
+        topBar.addView(setBtn)
         root.addView(topBar)
 
         if (emojiPanel) {
@@ -242,9 +256,9 @@ class FixerKeyboard : InputMethodService() {
                     layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, rh)
                 }
                 for (e in row) {
-                    rowView.addView(makeKey(e, 1f, 26f) {
-                        currentInputConnection?.commitText(e, 1)
-                    })
+                    val b = makeKey(e, 1f, 26f)
+                    b.setOnClickListener { currentInputConnection?.commitText(e, 1) }
+                    rowView.addView(b)
                 }
                 root.addView(rowView)
             }
@@ -252,24 +266,28 @@ class FixerKeyboard : InputMethodService() {
                 orientation = LinearLayout.HORIZONTAL
                 layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, rh)
             }
-            bottom.addView(makeKey("ABC", 1.3f, 18f) {
+            val abc = makeKey("ABC", 1.3f, 18f)
+            abc.setOnClickListener {
                 emojiPanel = false
                 setInputView(onCreateInputView())
-            })
-            bottom.addView(makeKey("␣", 4f, keyTextSize()) {
-                currentInputConnection?.commitText(" ", 1)
-            })
-            bottom.addView(makeKey("⌫", 1.3f, keyTextSize()) {
-                currentInputConnection?.deleteSurroundingText(1, 0)
-            })
-            bottom.addView(makeKey("⏎", 1.3f, keyTextSize()) {
+            }
+            bottom.addView(abc)
+            val space = makeKey("␣", 4f, keyTextSize())
+            space.setOnClickListener { currentInputConnection?.commitText(" ", 1) }
+            bottom.addView(space)
+            val back = makeKey("⌫", 1.3f, keyTextSize())
+            back.setOnClickListener { currentInputConnection?.deleteSurroundingText(1, 0) }
+            bottom.addView(back)
+            val enter = makeKey("⏎", 1.3f, keyTextSize())
+            enter.setOnClickListener {
                 currentInputConnection?.sendKeyEvent(
                     android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN, android.view.KeyEvent.KEYCODE_ENTER)
                 )
                 currentInputConnection?.sendKeyEvent(
                     android.view.KeyEvent(android.view.KeyEvent.ACTION_UP, android.view.KeyEvent.KEYCODE_ENTER)
                 )
-            })
+            }
+            bottom.addView(enter)
             root.addView(bottom)
             return root
         }
@@ -286,24 +304,30 @@ class FixerKeyboard : InputMethodService() {
                 layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, rh)
             }
             if (index == 2 && !symbols) {
-                rowView.addView(makeKey("⇧", 1f, keyTextSize()) {
+                val shift = makeKey("⇧", 1f, keyTextSize())
+                shift.setOnClickListener {
                     caps = !caps
                     setInputView(onCreateInputView())
-                })
+                }
+                rowView.addView(shift)
             }
             for (ch in row) {
-                rowView.addView(makeKey(ch.toString(), 1f, keyTextSize()) {
+                val b = makeKey(ch.toString(), 1f, keyTextSize())
+                b.setOnClickListener {
                     val out = if (caps && !symbols) ch.toString().uppercase() else ch.toString()
                     currentInputConnection?.commitText(out, 1)
-                })
+                }
+                rowView.addView(b)
             }
             if (index == 2) {
-                rowView.addView(makeKey("⌫", 1f, keyTextSize()) {
+                val back = makeKey("⌫", 1f, keyTextSize())
+                back.setOnClickListener {
                     val ic = currentInputConnection
                     val sel = ic?.getSelectedText()?.toString()
                     if (!sel.isNullOrEmpty()) ic.commitText("", 1)
                     else ic?.deleteSurroundingText(1, 0)
-                })
+                }
+                rowView.addView(back)
             }
             root.addView(rowView)
         }
@@ -312,41 +336,55 @@ class FixerKeyboard : InputMethodService() {
             orientation = LinearLayout.HORIZONTAL
             layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, rh)
         }
-        bottom.addView(makeKey(if (symbols) "ABC" else "123", 1.1f, 18f) {
+        val symBtn = makeKey(if (symbols) "ABC" else "123", 1.1f, 18f)
+        symBtn.setOnClickListener {
             symbols = !symbols
             emojiPanel = false
             setInputView(onCreateInputView())
-        })
-        bottom.addView(makeKey("🌐", 1f, 18f) {
+        }
+        bottom.addView(symBtn)
+
+        val langBtn = makeKey("🌐", 1f, 18f)
+        langBtn.setOnClickListener {
             russian = !russian
             setInputView(onCreateInputView())
-        })
-        bottom.addView(makeKey("😊", 1f, 20f) {
+        }
+        bottom.addView(langBtn)
+
+        val emojiBtn = makeKey("😊", 1f, 20f)
+        emojiBtn.setOnClickListener {
             emojiPanel = true
             symbols = false
             setInputView(onCreateInputView())
-        })
-        if (!symbols) {
-            bottom.addView(makeKey(",", 0.9f, keyTextSize()) {
-                currentInputConnection?.commitText(",", 1)
-            })
         }
-        bottom.addView(makeKey("␣", if (symbols) 3.5f else 2.5f, keyTextSize()) {
-            currentInputConnection?.commitText(" ", 1)
-        })
+        bottom.addView(emojiBtn)
+
         if (!symbols) {
-            bottom.addView(makeKey(".", 0.9f, keyTextSize()) {
-                currentInputConnection?.commitText(".", 1)
-            })
+            val comma = makeKey(",", 0.9f, keyTextSize())
+            comma.setOnClickListener { currentInputConnection?.commitText(",", 1) }
+            bottom.addView(comma)
         }
-        bottom.addView(makeKey("⏎", 1.2f, 22f) {
+
+        val space = makeKey("␣", if (symbols) 3.5f else 2.5f, keyTextSize())
+        space.setOnClickListener { currentInputConnection?.commitText(" ", 1) }
+        bottom.addView(space)
+
+        if (!symbols) {
+            val dot = makeKey(".", 0.9f, keyTextSize())
+            dot.setOnClickListener { currentInputConnection?.commitText(".", 1) }
+            bottom.addView(dot)
+        }
+
+        val enter = makeKey("⏎", 1.2f, 22f)
+        enter.setOnClickListener {
             currentInputConnection?.sendKeyEvent(
                 android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN, android.view.KeyEvent.KEYCODE_ENTER)
             )
             currentInputConnection?.sendKeyEvent(
                 android.view.KeyEvent(android.view.KeyEvent.ACTION_UP, android.view.KeyEvent.KEYCODE_ENTER)
             )
-        })
+        }
+        bottom.addView(enter)
         root.addView(bottom)
 
         return root
