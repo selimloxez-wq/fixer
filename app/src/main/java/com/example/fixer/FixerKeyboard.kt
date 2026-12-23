@@ -5,7 +5,10 @@ import android.content.Context
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.inputmethodservice.InputMethodService
+import android.os.Handler
+import android.os.Looper
 import android.view.Gravity
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
@@ -37,6 +40,8 @@ class FixerKeyboard : InputMethodService() {
     private var clipboardPanel = false
 
     private lateinit var prefs: android.content.SharedPreferences
+    private val handler = Handler(Looper.getMainLooper())
+    private var repeatRunnable: Runnable? = null
 
     private val ruRows = listOf("йцукенгшщзхъ", "фывапролджэ", "ячсмитьбю")
     private val enRows = listOf("qwertyuiop", "asdfghjkl", "zxcvbnm")
@@ -123,6 +128,57 @@ class FixerKeyboard : InputMethodService() {
         tv.layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, weight).apply {
             setMargins(4, 5, 4, 5)
         }
+        tv.setOnTouchListener(object : View.OnTouchListener {
+            override fun onTouch(v: View, e: MotionEvent): Boolean {
+                when (e.action) {
+                    MotionEvent.ACTION_DOWN -> v.animate().scaleX(0.92f).scaleY(0.92f).setDuration(60).start()
+                    MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL ->
+                        v.animate().scaleX(1f).scaleY(1f).setDuration(60).start()
+                }
+                return false
+            }
+        })
+        return tv
+    }
+
+    private fun deleteOnce() {
+        val ic = currentInputConnection ?: return
+        val et = ic.getExtractedText(ExtractedTextRequest(), 0)
+        if (et != null && et.selectionStart != et.selectionEnd) {
+            val start = minOf(et.selectionStart, et.selectionEnd)
+            val end = maxOf(et.selectionStart, et.selectionEnd)
+            ic.setSelection(start, start)
+            ic.deleteSurroundingText(0, end - start)
+        } else {
+            ic.deleteSurroundingText(1, 0)
+        }
+    }
+
+    private fun makeBackspace(weight: Float): TextView {
+        val tv = makeKey("⌫", weight, keyTextSize())
+        tv.setOnTouchListener(object : View.OnTouchListener {
+            override fun onTouch(v: View, e: MotionEvent): Boolean {
+                when (e.action) {
+                    MotionEvent.ACTION_DOWN -> {
+                        v.animate().scaleX(0.92f).scaleY(0.92f).setDuration(60).start()
+                        deleteOnce()
+                        repeatRunnable = object : Runnable {
+                            override fun run() {
+                                deleteOnce()
+                                handler.postDelayed(this, 60)
+                            }
+                        }
+                        handler.postDelayed(repeatRunnable!!, 300)
+                    }
+                    MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                        v.animate().scaleX(1f).scaleY(1f).setDuration(60).start()
+                        repeatRunnable?.let { handler.removeCallbacks(it) }
+                        repeatRunnable = null
+                    }
+                }
+                return true
+            }
+        })
         return tv
     }
 
@@ -284,9 +340,7 @@ class FixerKeyboard : InputMethodService() {
             val space = makeKey("␣", 4f, keyTextSize())
             space.setOnClickListener(click { currentInputConnection?.commitText(" ", 1) })
             bottom.addView(space)
-            val back = makeKey("⌫", 1.3f, keyTextSize())
-            back.setOnClickListener(click { currentInputConnection?.deleteSurroundingText(1, 0) })
-            bottom.addView(back)
+            bottom.addView(makeBackspace(1.3f))
             val enter = makeKey("⏎", 1.3f, keyTextSize())
             enter.setOnClickListener(click {
                 currentInputConnection?.sendKeyEvent(
@@ -328,22 +382,7 @@ class FixerKeyboard : InputMethodService() {
                 })
                 rowView.addView(b)
             }
-            if (index == 2) {
-                val back = makeKey("⌫", 1f, keyTextSize())
-                back.setOnClickListener(click {
-                    val ic = currentInputConnection ?: return@click
-                    val et = ic.getExtractedText(ExtractedTextRequest(), 0)
-                    if (et != null && et.selectionStart != et.selectionEnd) {
-                        val start = minOf(et.selectionStart, et.selectionEnd)
-                        val end = maxOf(et.selectionStart, et.selectionEnd)
-                        ic.setSelection(start, start)
-                        ic.deleteSurroundingText(0, end - start)
-                    } else {
-                        ic.deleteSurroundingText(1, 0)
-                    }
-                })
-                rowView.addView(back)
-            }
+            if (index == 2) rowView.addView(makeBackspace(1f))
             root.addView(rowView)
         }
 
