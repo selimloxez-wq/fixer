@@ -137,15 +137,22 @@ class FixerKeyboard : InputMethodService() {
             layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, weight).apply {
                 setMargins(4, 5, 4, 5)
             }
-            setOnClickListener { onClick() }
-            setOnTouchListener { v, e ->
-                when (e.action) {
-                    MotionEvent.ACTION_DOWN -> v.animate().scaleX(0.92f).scaleY(0.92f).setDuration(60).start()
-                    MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL ->
-                        v.animate().scaleX(1f).scaleY(1f).setDuration(60).start()
+            setOnClickListener(object : View.OnClickListener {
+                override fun onClick(v: View?) {
+                    onClick()
                 }
-                false
-            }
+            })
+            setOnTouchListener(object : View.OnTouchListener {
+                override fun onTouch(v: View?, e: MotionEvent?): Boolean {
+                    if (e == null) return false
+                    when (e.action) {
+                        MotionEvent.ACTION_DOWN -> v?.animate()?.scaleX(0.92f)?.scaleY(0.92f)?.setDuration(60)?.start()
+                        MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL ->
+                            v?.animate()?.scaleX(1f)?.scaleY(1f)?.setDuration(60)?.start()
+                    }
+                    return false
+                }
+            })
         }
     }
 
@@ -161,27 +168,30 @@ class FixerKeyboard : InputMethodService() {
 
     private fun makeBackspace(weight: Float): TextView {
         val tv = makeKey(text = "⌫", weight = weight, textSize = keyTextSize(), onClick = {})
-        tv.setOnTouchListener { v, e ->
-            when (e.action) {
-                MotionEvent.ACTION_DOWN -> {
-                    v.animate().scaleX(0.92f).scaleY(0.92f).setDuration(60).start()
-                    deleteOnce()
-                    repeatRunnable = object : Runnable {
-                        override fun run() {
-                            deleteOnce()
-                            handler.postDelayed(this, 60)
+        tv.setOnTouchListener(object : View.OnTouchListener {
+            override fun onTouch(v: View?, e: MotionEvent?): Boolean {
+                if (e == null) return true
+                when (e.action) {
+                    MotionEvent.ACTION_DOWN -> {
+                        v?.animate()?.scaleX(0.92f)?.scaleY(0.92f)?.setDuration(60)?.start()
+                        deleteOnce()
+                        repeatRunnable = object : Runnable {
+                            override fun run() {
+                                deleteOnce()
+                                handler.postDelayed(this, 60)
+                            }
                         }
+                        handler.postDelayed(repeatRunnable!!, 300)
                     }
-                    handler.postDelayed(repeatRunnable!!, 300)
+                    MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                        v?.animate()?.scaleX(1f)?.scaleY(1f)?.setDuration(60)?.start()
+                        repeatRunnable?.let { handler.removeCallbacks(it) }
+                        repeatRunnable = null
+                    }
                 }
-                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                    v.animate().scaleX(1f).scaleY(1f).setDuration(60).start()
-                    repeatRunnable?.let { handler.removeCallbacks(it) }
-                    repeatRunnable = null
-                }
+                return true
             }
-            true
-        }
+        })
         return tv
     }
 
