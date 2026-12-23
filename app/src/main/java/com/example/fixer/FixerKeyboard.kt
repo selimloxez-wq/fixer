@@ -9,6 +9,7 @@ import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.ExtractedTextRequest
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
@@ -330,10 +331,16 @@ class FixerKeyboard : InputMethodService() {
             if (index == 2) {
                 val back = makeKey("⌫", 1f, keyTextSize())
                 back.setOnClickListener(click {
-                    val ic = currentInputConnection
-                    val sel = ic?.getSelectedText()?.toString()
-                    if (!sel.isNullOrEmpty()) ic.commitText("", 1)
-                    else ic?.deleteSurroundingText(1, 0)
+                    val ic = currentInputConnection ?: return@click
+                    val et = ic.getExtractedText(ExtractedTextRequest(), 0)
+                    if (et != null && et.selectionStart != et.selectionEnd) {
+                        val start = minOf(et.selectionStart, et.selectionEnd)
+                        val end = maxOf(et.selectionStart, et.selectionEnd)
+                        ic.setSelection(start, start)
+                        ic.deleteSurroundingText(0, end - start)
+                    } else {
+                        ic.deleteSurroundingText(1, 0)
+                    }
                 })
                 rowView.addView(back)
             }
