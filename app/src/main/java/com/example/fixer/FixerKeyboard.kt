@@ -24,28 +24,45 @@ class FixerKeyboard : InputMethodService() {
         .writeTimeout(30, TimeUnit.SECONDS)
         .build()
 
-    private val rows = listOf(
+    private var russian = true
+    private var caps = false
+
+    private val ruRows = listOf(
         "йцукенгшщзхъ",
         "фывапролджэ",
         "ячсмитьбю"
     )
+    private val enRows = listOf(
+        "qwertyuiop",
+        "asdfghjkl",
+        "zxcvbnm"
+    )
 
-    private fun keyBg(color: Int, radius: Float): GradientDrawable {
+    private fun keyBg(fill: Int, stroke: Int, radius: Float): GradientDrawable {
         return GradientDrawable().apply {
-            setColor(color)
+            setColor(fill)
             cornerRadius = radius
+            setStroke(2, stroke)
         }
     }
 
-    private fun makeKey(text: String, weight: Float, bgColor: Int, textColor: Int, onClick: () -> Unit): TextView {
+    private fun makeKey(
+        text: String,
+        weight: Float,
+        fill: Int,
+        stroke: Int,
+        textColor: Int = Color.WHITE,
+        textSize: Float = 22f,
+        onClick: () -> Unit
+    ): TextView {
         val tv = TextView(this).apply {
             this.text = text
-            textSize = 20f
+            this.textSize = textSize
             gravity = Gravity.CENTER
             setTextColor(textColor)
-            background = keyBg(bgColor, 24f)
+            background = keyBg(fill, stroke, 24f)
             layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, weight).apply {
-                setMargins(6, 6, 6, 6)
+                setMargins(8, 8, 8, 8)
             }
             setOnClickListener { onClick() }
         }
@@ -55,26 +72,34 @@ class FixerKeyboard : InputMethodService() {
     override fun onCreateInputView(): View {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(0xFF1C1C1E.toInt())
-            setPadding(6, 6, 6, 12)
+            setBackgroundColor(0xE61C1C1E.toInt())
+            setPadding(6, 6, 6, 14)
         }
 
-        val fixBtn = makeKey("✨ Исправить", 1f, 0xFF2C2C2E.toInt(), Color.WHITE) { fixText() }
+        val fixBtn = makeKey(
+            "✨ Исправить", 1f,
+            0xFF2C2C2E.toInt(), 0xFF4A4A4C.toInt()
+        ) { fixText() }
         fixBtn.layoutParams = LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, 120
-        ).apply { setMargins(6, 6, 6, 6) }
+        ).apply { setMargins(8, 8, 8, 10) }
         root.addView(fixBtn)
 
+        val rows = if (russian) ruRows else enRows
         for (row in rows) {
             val rowView = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 layoutParams = LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, 140
+                    ViewGroup.LayoutParams.MATCH_PARENT, 150
                 )
             }
             for (ch in row) {
-                rowView.addView(makeKey(ch.toString(), 1f, 0xFF3A3A3C.toInt(), Color.WHITE) {
-                    currentInputConnection?.commitText(ch.toString().lowercase(), 1)
+                rowView.addView(makeKey(
+                    ch.toString(), 1f,
+                    0xFF3A3A3C.toInt(), 0xFF4A4A4C.toInt()
+                ) {
+                    val out = if (caps) ch.toString().uppercase() else ch.toString().lowercase()
+                    currentInputConnection?.commitText(out, 1)
                 })
             }
             root.addView(rowView)
@@ -83,16 +108,25 @@ class FixerKeyboard : InputMethodService() {
         val bottom = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, 140
+                ViewGroup.LayoutParams.MATCH_PARENT, 150
             )
         }
-        bottom.addView(makeKey("⌫", 1.5f, 0xFF2C2C2E.toInt(), Color.WHITE) {
-            currentInputConnection?.deleteSurroundingText(1, 0)
+
+        bottom.addView(makeKey("⇧", 1.2f, 0xFF2C2C2E.toInt(), 0xFF4A4A4C.toInt()) {
+            caps = !caps
+            setInputView(onCreateInputView())
         })
-        bottom.addView(makeKey("␣", 4f, 0xFF3A3A3C.toInt(), Color.WHITE) {
+        bottom.addView(makeKey(if (russian) "EN" else "RU", 1.2f, 0xFF2C2C2E.toInt(), 0xFF4A4A4C.toInt(), textSize = 18f) {
+            russian = !russian
+            setInputView(onCreateInputView())
+        })
+        bottom.addView(makeKey("␣", 4f, 0xFF3A3A3C.toInt(), 0xFF4A4A4C.toInt()) {
             currentInputConnection?.commitText(" ", 1)
         })
-        bottom.addView(makeKey("⏎", 1.5f, 0xFF2C2C2E.toInt(), Color.WHITE) {
+        bottom.addView(makeKey("⌫", 1.2f, 0xFF2C2C2E.toInt(), 0xFF4A4A4C.toInt()) {
+            currentInputConnection?.deleteSurroundingText(1, 0)
+        })
+        bottom.addView(makeKey("⏎", 1.2f, 0xFF2C2C2E.toInt(), 0xFF4A4A4C.toInt()) {
             currentInputConnection?.sendKeyEvent(
                 android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN, android.view.KeyEvent.KEYCODE_ENTER)
             )
