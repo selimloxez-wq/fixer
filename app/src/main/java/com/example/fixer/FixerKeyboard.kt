@@ -1,22 +1,23 @@
 package com.example.fixer
 
+import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
 import android.inputmethodservice.InputMethodService
-import android.text.InputType
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
-import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
+import org.json.JSONArray
 import org.json.JSONObject
 import java.util.concurrent.TimeUnit
 
 class FixerKeyboard : InputMethodService() {
-    private val API_KEY = "ВСТАВЬ_СЮДА_КЛЮЧ_GEMINI"
+    private val API_KEY = "ВСТАВЬ_КЛЮЧ_GEMINI"
     private val client = OkHttpClient.Builder()
         .connectTimeout(30, TimeUnit.SECONDS)
         .readTimeout(30, TimeUnit.SECONDS)
@@ -29,77 +30,76 @@ class FixerKeyboard : InputMethodService() {
         "ячсмитьбю"
     )
 
+    private fun keyBg(color: Int, radius: Float): GradientDrawable {
+        return GradientDrawable().apply {
+            setColor(color)
+            cornerRadius = radius
+        }
+    }
+
+    private fun makeKey(text: String, weight: Float, bgColor: Int, textColor: Int, onClick: () -> Unit): TextView {
+        val tv = TextView(this).apply {
+            this.text = text
+            textSize = 20f
+            gravity = Gravity.CENTER
+            setTextColor(textColor)
+            background = keyBg(bgColor, 24f)
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, weight).apply {
+                setMargins(6, 6, 6, 6)
+            }
+            setOnClickListener { onClick() }
+        }
+        return tv
+    }
+
     override fun onCreateInputView(): View {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(0xFF1E1E1E.toInt())
-            setPadding(8, 8, 8, 8)
+            setBackgroundColor(0xFF1C1C1E.toInt())
+            setPadding(6, 6, 6, 12)
         }
 
-        val fixBtn = Button(this).apply {
-            text = "✨ Исправить"
-            setOnClickListener { fixText() }
-        }
+        val fixBtn = makeKey("✨ Исправить", 1f, 0xFF2C2C2E.toInt(), Color.WHITE) { fixText() }
+        fixBtn.layoutParams = LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, 120
+        ).apply { setMargins(6, 6, 6, 6) }
         root.addView(fixBtn)
-
-        val status = TextView(this).apply {
-            text = "Fixer Keyboard"
-            setTextColor(0xFFAAAAAA.toInt())
-            textSize = 12f
-            gravity = Gravity.CENTER
-        }
-        root.addView(status)
 
         for (row in rows) {
             val rowView = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, 140
+                )
             }
             for (ch in row) {
-                val b = Button(this).apply {
-                    text = ch.toString()
-                    layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-                    setOnClickListener {
-                        currentInputConnection?.commitText(ch.toString(), 1)
-                    }
-                }
-                rowView.addView(b)
+                rowView.addView(makeKey(ch.toString(), 1f, 0xFF3A3A3C.toInt(), Color.WHITE) {
+                    currentInputConnection?.commitText(ch.toString().lowercase(), 1)
+                })
             }
             root.addView(rowView)
         }
 
         val bottom = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, 140
+            )
         }
-
-        val space = Button(this).apply {
-            text = "␣"
-            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 2f)
-            setOnClickListener {
-                currentInputConnection?.commitText(" ", 1)
-            }
-        }
-        val back = Button(this).apply {
-            text = "⌫"
-            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-            setOnClickListener {
-                currentInputConnection?.deleteSurroundingText(1, 0)
-            }
-        }
-        val enter = Button(this).apply {
-            text = "⏎"
-            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-            setOnClickListener {
-                currentInputConnection?.sendKeyEvent(
-                    android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN, android.view.KeyEvent.KEYCODE_ENTER)
-                )
-                currentInputConnection?.sendKeyEvent(
-                    android.view.KeyEvent(android.view.KeyEvent.ACTION_UP, android.view.KeyEvent.KEYCODE_ENTER)
-                )
-            }
-        }
-        bottom.addView(space)
-        bottom.addView(back)
-        bottom.addView(enter)
+        bottom.addView(makeKey("⌫", 1.5f, 0xFF2C2C2E.toInt(), Color.WHITE) {
+            currentInputConnection?.deleteSurroundingText(1, 0)
+        })
+        bottom.addView(makeKey("␣", 4f, 0xFF3A3A3C.toInt(), Color.WHITE) {
+            currentInputConnection?.commitText(" ", 1)
+        })
+        bottom.addView(makeKey("⏎", 1.5f, 0xFF2C2C2E.toInt(), Color.WHITE) {
+            currentInputConnection?.sendKeyEvent(
+                android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN, android.view.KeyEvent.KEYCODE_ENTER)
+            )
+            currentInputConnection?.sendKeyEvent(
+                android.view.KeyEvent(android.view.KeyEvent.ACTION_UP, android.view.KeyEvent.KEYCODE_ENTER)
+            )
+        })
         root.addView(bottom)
 
         return root
@@ -114,8 +114,8 @@ class FixerKeyboard : InputMethodService() {
             try {
                 val prompt = "Исправь орфографию, пунктуацию и стиль. Верни только исправленный текст без пояснений:\n$before"
                 val json = JSONObject().apply {
-                    put("contents", org.json.JSONArray().put(JSONObject().apply {
-                        put("parts", org.json.JSONArray().put(JSONObject().apply {
+                    put("contents", JSONArray().put(JSONObject().apply {
+                        put("parts", JSONArray().put(JSONObject().apply {
                             put("text", prompt)
                         }))
                     }))
