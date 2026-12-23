@@ -127,33 +127,35 @@ class FixerKeyboard : InputMethodService() {
     private fun keyTextColor(): Int = if (theme() == 2) 0xFF111111.toInt() else Color.WHITE
 
     private fun makeKey(text: String, weight: Float, textSize: Float, onClick: () -> Unit): TextView {
-        return TextView(this).apply {
-            this.text = text
-            this.textSize = textSize
-            gravity = Gravity.CENTER
-            setTextColor(keyTextColor())
-            if (theme() != 2) setShadowLayer(2f, 0f, 1f, 0x80000000.toInt())
-            background = keyBg()
-            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, weight).apply {
-                setMargins(4, 5, 4, 5)
-            }
-            setOnClickListener(object : View.OnClickListener {
-                override fun onClick(v: View?) {
-                    onClick()
-                }
-            })
-            setOnTouchListener(object : View.OnTouchListener {
-                override fun onTouch(v: View?, e: MotionEvent?): Boolean {
-                    if (e == null) return false
-                    when (e.action) {
-                        MotionEvent.ACTION_DOWN -> v?.animate()?.scaleX(0.92f)?.scaleY(0.92f)?.setDuration(60)?.start()
-                        MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL ->
-                            v?.animate()?.scaleX(1f)?.scaleY(1f)?.setDuration(60)?.start()
-                    }
-                    return false
-                }
-            })
+        val tv = TextView(this)
+        tv.text = text
+        tv.textSize = textSize
+        tv.gravity = Gravity.CENTER
+        tv.setTextColor(keyTextColor())
+        if (theme() != 2) tv.setShadowLayer(2f, 0f, 1f, 0x80000000.toInt())
+        tv.background = keyBg()
+        tv.layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, weight).apply {
+            setMargins(4, 5, 4, 5)
         }
+        tv.setOnClickListener(object : View.OnClickListener {
+            override fun onClick(v: View) {
+                onClick()
+            }
+        })
+        tv.setOnTouchListener(object : View.OnTouchListener {
+            override fun onTouch(v: View, e: MotionEvent): Boolean {
+                when (e.action) {
+                    MotionEvent.ACTION_DOWN -> {
+                        v.animate().scaleX(0.92f).scaleY(0.92f).setDuration(60).start()
+                    }
+                    MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                        v.animate().scaleX(1f).scaleY(1f).setDuration(60).start()
+                    }
+                }
+                return false
+            }
+        })
+        return tv
     }
 
     private fun deleteOnce() {
@@ -169,11 +171,10 @@ class FixerKeyboard : InputMethodService() {
     private fun makeBackspace(weight: Float): TextView {
         val tv = makeKey(text = "⌫", weight = weight, textSize = keyTextSize(), onClick = {})
         tv.setOnTouchListener(object : View.OnTouchListener {
-            override fun onTouch(v: View?, e: MotionEvent?): Boolean {
-                if (e == null) return true
+            override fun onTouch(v: View, e: MotionEvent): Boolean {
                 when (e.action) {
                     MotionEvent.ACTION_DOWN -> {
-                        v?.animate()?.scaleX(0.92f)?.scaleY(0.92f)?.setDuration(60)?.start()
+                        v.animate().scaleX(0.92f).scaleY(0.92f).setDuration(60).start()
                         deleteOnce()
                         repeatRunnable = object : Runnable {
                             override fun run() {
@@ -184,7 +185,7 @@ class FixerKeyboard : InputMethodService() {
                         handler.postDelayed(repeatRunnable!!, 300)
                     }
                     MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                        v?.animate()?.scaleX(1f)?.scaleY(1f)?.setDuration(60)?.start()
+                        v.animate().scaleX(1f).scaleY(1f).setDuration(60).start()
                         repeatRunnable?.let { handler.removeCallbacks(it) }
                         repeatRunnable = null
                     }
