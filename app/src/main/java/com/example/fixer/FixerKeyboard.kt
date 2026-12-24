@@ -17,9 +17,10 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.SeekBar
 import android.widget.TextView
-import okhttp3.FormBody
+import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.concurrent.TimeUnit
@@ -28,7 +29,7 @@ import kotlin.math.abs
 class FixerKeyboard : InputMethodService() {
     private val client = OkHttpClient.Builder()
         .connectTimeout(30, TimeUnit.SECONDS)
-        .readTimeout(30, TimeUnit.SECONDS)
+        .readTimeout(60, TimeUnit.SECONDS)
         .writeTimeout(30, TimeUnit.SECONDS)
         .build()
 
@@ -231,15 +232,6 @@ class FixerKeyboard : InputMethodService() {
         val arr = JSONArray()
         for (s in list) arr.put(s)
         prefs.edit().putString("snippets", arr.toString()).apply()
-    }
-
-    private fun cleanup(text: String): String {
-        var s = text
-        s = s.replace(Regex("\\s+"), " ")
-        s = s.replace(Regex("([,.!?;:])(?=[^\\s])"), "$1 ")
-        s = s.replace(Regex("\\s+([,.!?;:])"), "$1")
-        if (s.isNotEmpty()) s = s.replaceFirstChar { it.lowercase() }
-        return s.trim()
     }
 
     override fun onCreateInputView(): View {
@@ -625,33 +617,23 @@ class FixerKeyboard : InputMethodService() {
 
         Thread {
             try {
-                val body = FormBody.Builder()
-                    .add("text", before)
-                    .add("language", "ru-RU")
-                    .build()
+                val system = "Ты редактор. Исправь орфографию, пунктуацию и стиль. Верни только исправленный текст, без пояснений. Первая буква всегда строчная."
+                val json = JSONObject().apply {
+                    put("model", "openai")
+                    put("messages", JSONArray().put(JSONObject().apply {
+                        put("role", "system")
+                        put("content", system)
+                    }).put(JSONObject().apply {
+                        put("role", "user")
+                        put("content", before)
+                    }))
+                }
+                val body = json.toString().toRequestBody("application/json".toMediaType())
                 val req = Request.Builder()
-                    .url("https://api.languagetool.org/v2/check")
+                    .url("https://text.pollinations.ai/")
                     .post(body)
                     .build()
-                val resp = client.newCall(req).execute().body?.string() ?: "{}"
-                val matches = JSONObject(resp).optJSONArray("matches") ?: JSONArray()
-                val list = mutableListOf<JSONObject>()
-                for (i in 0 until matches.length()) list.add(matches.getJSONObject(i))
-                list.sortByDescending { it.optInt("offset", 0) }
-
-                val sb = StringBuilder(before)
-                for (m in list) {
-                    val offset = m.optInt("offset", 0)
-                    val length = m.optInt("length", 0)
-                    val repls = m.optJSONArray("replacements")
-                    if (repls != null && repls.length() > 0) {
-                        val value = repls.getJSONObject(0).optString("value", "")
-                        if (offset >= 0 && offset + length <= sb.length) {
-                            sb.replace(offset, offset + length, value)
-                        }
-                    }
-                }
-                var fixed = cleanup(sb.toString())
+                val fixed = client.newCall(req).execute().body?.string()?.trim() ?: ""
 
                 if (fixed.isNotEmpty()) {
                     lastOriginal = before
@@ -660,6 +642,8 @@ class FixerKeyboard : InputMethodService() {
                     ic.deleteSurroundingText(before.length, 0)
                     ic.commitText(fixed, 1)
                     ic.endBatchEdit()
+                } else {
+                    ic.commitText("\n[EMPTY]", 1)
                 }
             } catch (e: Exception) {
                 ic.commitText("\n[ERR: ${e.message}]", 1)
