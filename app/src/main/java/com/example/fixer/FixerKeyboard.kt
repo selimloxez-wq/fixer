@@ -15,6 +15,7 @@ import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.ExtractedTextRequest
 import android.widget.LinearLayout
 import android.widget.ScrollView
+import android.widget.SeekBar
 import android.widget.TextView
 import okhttp3.FormBody
 import okhttp3.OkHttpClient
@@ -30,7 +31,7 @@ class FixerKeyboard : InputMethodService() {
         .writeTimeout(30, TimeUnit.SECONDS)
         .build()
 
-    private var russian = false
+    private var language = 0 // 0=RU, 1=EN, 2=TR
     private var caps = false
     private var symbols = false
     private var emojiPanel = false
@@ -43,6 +44,7 @@ class FixerKeyboard : InputMethodService() {
 
     private val ruRows = listOf("йцукенгшщзхъ", "фывапролджэ", "ячсмитьбю")
     private val enRows = listOf("qwertyuiop", "asdfghjkl", "zxcvbnm")
+    private val trRows = listOf("qwertyuıopğü", "asdfghjklşi", "zxcvbnmöç")
     private val symRows = listOf("1234567890", "-/:;()$&@\"", ".,?!'[]{}")
     private val emojiRows = listOf(
         listOf("😀","😃","😄","😁","😆","😅","😂","🤣"),
@@ -54,10 +56,14 @@ class FixerKeyboard : InputMethodService() {
     private val themeNames = listOf("Синее", "Фиолетовое", "Зелёное", "Розовое", "Тёмное", "Светлое")
 
     private fun theme() = prefs.getInt("theme", 0)
-    private fun size() = prefs.getInt("size", 1)
+    private fun clipboardEnabled() = prefs.getBoolean("clipboard_enabled", true)
 
-    private fun rowHeight() = when (size()) { 0 -> 110; 1 -> 130; else -> 150 }
-    private fun keyTextSize() = when (size()) { 0 -> 18f; 1 -> 20f; else -> 22f }
+    private fun rowHeight() = 100 + (prefs.getInt("sizeLevel", 50) * 0.8f).toInt()
+    private fun keyTextSize() = when {
+        rowHeight() < 120 -> 16f
+        rowHeight() < 150 -> 19f
+        else -> 22f
+    }
 
     private fun click(action: () -> Unit): View.OnClickListener {
         return object : View.OnClickListener {
@@ -111,7 +117,7 @@ class FixerKeyboard : InputMethodService() {
             orientation = GradientDrawable.Orientation.TOP_BOTTOM
             colors = intArrayOf(top, bottom)
             setStroke(2, stroke)
-            cornerRadius = 22f
+            cornerRadius = 24f
         }
     }
 
@@ -130,7 +136,7 @@ class FixerKeyboard : InputMethodService() {
         tv.setOnTouchListener(object : View.OnTouchListener {
             override fun onTouch(v: View, e: MotionEvent): Boolean {
                 when (e.action) {
-                    MotionEvent.ACTION_DOWN -> v.animate().scaleX(0.92f).scaleY(0.92f).setDuration(60).start()
+                    MotionEvent.ACTION_DOWN -> v.animate().scaleX(0.93f).scaleY(0.93f).setDuration(60).start()
                     MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL ->
                         v.animate().scaleX(1f).scaleY(1f).setDuration(60).start()
                 }
@@ -159,7 +165,7 @@ class FixerKeyboard : InputMethodService() {
             override fun onTouch(v: View, e: MotionEvent): Boolean {
                 when (e.action) {
                     MotionEvent.ACTION_DOWN -> {
-                        v.animate().scaleX(0.92f).scaleY(0.92f).setDuration(60).start()
+                        v.animate().scaleX(0.93f).scaleY(0.93f).setDuration(60).start()
                         deleteOnce()
                         repeatRunnable = object : Runnable {
                             override fun run() {
@@ -216,8 +222,6 @@ class FixerKeyboard : InputMethodService() {
         val rh = rowHeight()
 
         if (settingsPanel) {
-            val sizeNames = listOf("Малый", "Средний", "Большой")
-
             val themeBtn = makeKey("Стекло: ${themeNames[theme()]}", 1f, keyTextSize())
             themeBtn.layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, rh)
             themeBtn.setOnClickListener(click {
@@ -226,13 +230,34 @@ class FixerKeyboard : InputMethodService() {
             })
             root.addView(themeBtn)
 
-            val sizeBtn = makeKey("Размер: ${sizeNames[size()]}", 1f, keyTextSize())
-            sizeBtn.layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, rh)
-            sizeBtn.setOnClickListener(click {
-                prefs.edit().putInt("size", (size() + 1) % 3).apply()
+            val clipBtn = makeKey(
+                "Буфер: ${if (clipboardEnabled()) "Вкл" else "Выкл"}", 1f, keyTextSize()
+            )
+            clipBtn.layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, rh)
+            clipBtn.setOnClickListener(click {
+                prefs.edit().putBoolean("clipboard_enabled", !clipboardEnabled()).apply()
                 setInputView(onCreateInputView())
             })
-            root.addView(sizeBtn)
+            root.addView(clipBtn)
+
+            val sizeLabel = makeKey("Размер клавиш", 1f, keyTextSize())
+            sizeLabel.layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, rh)
+            root.addView(sizeLabel)
+
+            val seek = SeekBar(this).apply {
+                max = 100
+                progress = prefs.getInt("sizeLevel", 50)
+                setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                    override fun onProgressChanged(sb: SeekBar?, p: Int, fromUser: Boolean) {}
+                    override fun onStartTrackingTouch(sb: SeekBar?) {}
+                    override fun onStopTrackingTouch(sb: SeekBar?) {
+                        prefs.edit().putInt("sizeLevel", sb?.progress ?: 50).apply()
+                        setInputView(onCreateInputView())
+                    }
+                })
+                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+            }
+            root.addView(seek)
 
             val backBtn = makeKey("Назад", 1f, keyTextSize())
             backBtn.layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, rh)
@@ -299,15 +324,17 @@ class FixerKeyboard : InputMethodService() {
         fixBtn.setOnClickListener(click { fixText() })
         topBar.addView(fixBtn)
 
-        val clipBtn = makeKey("📋", 0.9f, 20f)
-        clipBtn.setOnClickListener(click {
-            saveCurrentClipboard()
-            clipboardPanel = true
-            settingsPanel = false
-            emojiPanel = false
-            setInputView(onCreateInputView())
-        })
-        topBar.addView(clipBtn)
+        if (clipboardEnabled()) {
+            val clipBtn = makeKey("📋", 0.9f, 20f)
+            clipBtn.setOnClickListener(click {
+                saveCurrentClipboard()
+                clipboardPanel = true
+                settingsPanel = false
+                emojiPanel = false
+                setInputView(onCreateInputView())
+            })
+            topBar.addView(clipBtn)
+        }
 
         val setBtn = makeKey("⚙", 0.9f, 22f)
         setBtn.setOnClickListener(click {
@@ -342,7 +369,7 @@ class FixerKeyboard : InputMethodService() {
                 setInputView(onCreateInputView())
             })
             bottom.addView(abc)
-            val space = makeKey("␣", 4f, keyTextSize())
+            val space = makeKey("␣", 5f, keyTextSize())
             space.setOnClickListener(click { currentInputConnection?.commitText(" ", 1) })
             bottom.addView(space)
             bottom.addView(makeBackspace(1.3f))
@@ -362,8 +389,9 @@ class FixerKeyboard : InputMethodService() {
 
         val rows = when {
             symbols -> symRows
-            russian -> ruRows
-            else -> enRows
+            language == 0 -> ruRows
+            language == 1 -> enRows
+            else -> trRows
         }
 
         for ((index, row) in rows.withIndex()) {
@@ -382,7 +410,7 @@ class FixerKeyboard : InputMethodService() {
             for (ch in row) {
                 val b = makeKey(ch.toString(), 1f, keyTextSize())
                 b.setOnClickListener(click {
-                    val out = if (caps && !symbols) ch.toString().uppercase() else ch.toString()
+                    val out = if (caps && !symbols) ch.toString().uppercase() else ch.toString().lowercase()
                     currentInputConnection?.commitText(out, 1)
                 })
                 rowView.addView(b)
@@ -405,7 +433,7 @@ class FixerKeyboard : InputMethodService() {
 
         val langBtn = makeKey("🌐", 1f, 18f)
         langBtn.setOnClickListener(click {
-            russian = !russian
+            language = (language + 1) % 3
             setInputView(onCreateInputView())
         })
         bottom.addView(langBtn)
@@ -424,7 +452,7 @@ class FixerKeyboard : InputMethodService() {
             bottom.addView(comma)
         }
 
-        val space = makeKey("␣", if (symbols) 3.5f else 2.5f, keyTextSize())
+        val space = makeKey("␣", if (symbols) 4f else 3.2f, keyTextSize())
         space.setOnClickListener(click { currentInputConnection?.commitText(" ", 1) })
         bottom.addView(space)
 
@@ -458,28 +486,27 @@ class FixerKeyboard : InputMethodService() {
             try {
                 val body = FormBody.Builder()
                     .add("text", before)
-                    .add("format", "plain")
-                    .add("lang", "ru,en")
+                    .add("language", "ru-RU")
                     .build()
                 val req = Request.Builder()
-                    .url("https://speller.yandex.net/services/spellservice.json/checkText")
+                    .url("https://api.languagetool.org/v2/check")
                     .post(body)
                     .build()
-                val resp = client.newCall(req).execute().body?.string() ?: "[]"
-                val arr = JSONArray(resp)
-                val errors = mutableListOf<JSONObject>()
-                for (i in 0 until arr.length()) errors.add(arr.getJSONObject(i))
-                errors.sortByDescending { it.getInt("pos") }
+                val resp = client.newCall(req).execute().body?.string() ?: "{}"
+                val matches = JSONObject(resp).optJSONArray("matches") ?: JSONArray()
+                val list = mutableListOf<JSONObject>()
+                for (i in 0 until matches.length()) list.add(matches.getJSONObject(i))
+                list.sortByDescending { it.optInt("offset", 0) }
 
                 val sb = StringBuilder(before)
-                for (err in errors) {
-                    val pos = err.getInt("pos")
-                    val len = err.getInt("len")
-                    val variants = err.optJSONArray("s")
-                    if (variants != null && variants.length() > 0) {
-                        val repl = variants.getString(0)
-                        if (pos >= 0 && pos + len <= sb.length) {
-                            sb.replace(pos, pos + len, repl)
+                for (m in list) {
+                    val offset = m.optInt("offset", 0)
+                    val length = m.optInt("length", 0)
+                    val repls = m.optJSONArray("replacements")
+                    if (repls != null && repls.length() > 0) {
+                        val value = repls.getJSONObject(0).optString("value", "")
+                        if (offset >= 0 && offset + length <= sb.length) {
+                            sb.replace(offset, offset + length, value)
                         }
                     }
                 }
