@@ -16,7 +16,6 @@ import android.view.inputmethod.ExtractedTextRequest
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
-import android.widget.Toast
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -26,7 +25,7 @@ import org.json.JSONObject
 import java.util.concurrent.TimeUnit
 
 class FixerKeyboard : InputMethodService() {
-    private val API_KEY = "AQ.Ab8RN6JOIqiBFfeI5L7-XmnYPgA6aMTT3_mvd82kcDXKhjIWsA"
+    private val API_KEY = "AQ.Ab8RN6LLNDocxluZwBFbsJWsacQw5yhniMOhuMBF28m_LgMEVA"
     private val client = OkHttpClient.Builder()
         .connectTimeout(30, TimeUnit.SECONDS)
         .readTimeout(30, TimeUnit.SECONDS)
@@ -453,7 +452,6 @@ class FixerKeyboard : InputMethodService() {
     }
 
     private fun fixText() {
-        currentInputConnection?.commitText("[FIX]", 1)
         val ic = currentInputConnection ?: return
         val before = ic.getTextBeforeCursor(10000, 0)?.toString() ?: return
         if (before.isBlank()) return
@@ -462,31 +460,33 @@ class FixerKeyboard : InputMethodService() {
             try {
                 val prompt = "Исправь орфографию, пунктуацию и стиль. Верни только исправленный текст без пояснений:\n$before"
                 val json = JSONObject().apply {
-                    put("contents", JSONArray().put(JSONObject().apply {
-                        put("parts", JSONArray().put(JSONObject().apply {
-                            put("text", prompt)
-                        }))
-                    }))
+                    put("model", "gemini-4-hydrogen")
+                    put("input", prompt)
                 }
                 val body = json.toString().toRequestBody("application/json".toMediaType())
                 val req = Request.Builder()
-                    .url("https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent")
+                    .url("https://generativelanguage.googleapis.com/v1beta/interactions")
                     .addHeader("x-goog-api-key", API_KEY)
                     .post(body)
                     .build()
                 val resp = client.newCall(req).execute().body?.string() ?: ""
-                val fixed = JSONObject(resp)
-                    .optJSONArray("candidates")?.optJSONObject(0)
-                    ?.optJSONObject("content")
-                    ?.optJSONArray("parts")?.optJSONObject(0)
-                    ?.optString("text")?.trim()
-                if (!fixed.isNullOrEmpty()) {
+                var fixed = ""
+                try {
+                    val obj = JSONObject(resp)
+                    fixed = obj.optJSONArray("candidates")?.optJSONObject(0)
+                        ?.optJSONObject("content")
+                        ?.optJSONArray("parts")?.optJSONObject(0)
+                        ?.optString("text")?.trim() ?: ""
+                    if (fixed.isEmpty()) fixed = obj.optString("output").trim()
+                    if (fixed.isEmpty()) fixed = obj.optString("text").trim()
+                } catch (_: Exception) {}
+                if (fixed.isEmpty()) fixed = resp
+
+                if (fixed.isNotEmpty()) {
                     ic.beginBatchEdit()
                     ic.deleteSurroundingText(before.length, 0)
                     ic.commitText(fixed, 1)
                     ic.endBatchEdit()
-                } else {
-                    ic.commitText("\n[API: ${resp.take(200)}]", 1)
                 }
             } catch (e: Exception) {
                 ic.commitText("\n[ERR: ${e.message}]", 1)
