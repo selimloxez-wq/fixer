@@ -23,6 +23,7 @@ import okhttp3.Request
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.concurrent.TimeUnit
+import kotlin.math.abs
 
 class FixerKeyboard : InputMethodService() {
     private val client = OkHttpClient.Builder()
@@ -37,6 +38,10 @@ class FixerKeyboard : InputMethodService() {
     private var emojiPanel = false
     private var settingsPanel = false
     private var clipboardPanel = false
+    private var snippetPanel = false
+
+    private var lastOriginal: String? = null
+    private var lastFixed: String? = null
 
     private lateinit var prefs: android.content.SharedPreferences
     private val handler = Handler(Looper.getMainLooper())
@@ -54,6 +59,7 @@ class FixerKeyboard : InputMethodService() {
     )
 
     private val themeNames = listOf("Синее", "Фиолетовое", "Зелёное", "Розовое", "Тёмное", "Светлое")
+    private val defaultSnippets = listOf("привет", "как дела?", "ок", "спасибо", "позже", "на связи")
 
     private fun theme() = prefs.getInt("theme", 0)
     private fun clipboardEnabled() = prefs.getBoolean("clipboard_enabled", true)
@@ -209,7 +215,31 @@ class FixerKeyboard : InputMethodService() {
         settingsPanel = false
         clipboardPanel = false
         emojiPanel = false
+        snippetPanel = false
         symbols = false
+    }
+
+    private fun snippets(): MutableList<String> {
+        val arr = JSONArray(prefs.getString("snippets", "[]"))
+        val list = mutableListOf<String>()
+        if (arr.length() == 0) list.addAll(defaultSnippets)
+        else for (i in 0 until arr.length()) list.add(arr.optString(i))
+        return list
+    }
+
+    private fun saveSnippets(list: List<String>) {
+        val arr = JSONArray()
+        for (s in list) arr.put(s)
+        prefs.edit().putString("snippets", arr.toString()).apply()
+    }
+
+    private fun cleanup(text: String): String {
+        var s = text
+        s = s.replace(Regex("\\s+"), " ")
+        s = s.replace(Regex("([,.!?;:])(?=[^\\s])"), "$1 ")
+        s = s.replace(Regex("\\s+([,.!?;:])"), "$1")
+        if (s.isNotEmpty()) s = s.replaceFirstChar { it.lowercase() }
+        return s.trim()
     }
 
     override fun onCreateInputView(): View {
@@ -316,31 +346,95 @@ class FixerKeyboard : InputMethodService() {
             return root
         }
 
+        if (snippetPanel) {
+            val scroll = ScrollView(this).apply {
+                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f)
+            }
+            val listView = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+            val list = snippets()
+            for (s in list) {
+                val preview = if (s.length > 40) s.substring(0, 40) + "…" else s
+                val b = makeKey(preview.replace("\n", " "), 1f, 18f)
+                b.layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, rh)
+                b.setOnClickListener(click {
+                    currentInputConnection?.commitText(s, 1)
+                    closePanels()
+                    setInputView(onCreateInputView())
+                })
+                listView.addView(b)
+            }
+            scroll.addView(listView)
+            root.addView(scroll)
+
+            val bottom = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, rh)
+            }
+            val addBtn = makeKey("+ из буфера", 1.3f, 16f)
+            addBtn.setOnClickListener(click {
+                try {
+                    val cm = getSystemService(CLIPBOARD_SERVICE) as ClipboardManager
+                    val text = cm.primaryClip?.getItemAt(0)?.text?.toString()?.trim()
+                    if (!text.isNullOrEmpty()) {
+                        val l = snippets().toMutableList()
+                        if (!l.contains(text)) l.add(text)
+                        saveSnippets(l)
+                        setInputView(onCreateInputView())
+                    }
+                } catch (_: Exception) {}
+            })
+            bottom.addView(addBtn)
+            val backBtn = makeKey("Назад", 1f, 18f)
+            backBtn.setOnClickListener(click {
+                closePanels()
+                setInputView(onCreateInputView())
+            })
+            bottom.addView(backBtn)
+            root.addView(bottom)
+            return root
+        }
+
         val topBar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 90)
         }
-        val fixBtn = makeKey("✨ Исправить", 3f, 18f)
+        val fixBtn = makeKey("✨ Исправить", 2.5f, 18f)
         fixBtn.setOnClickListener(click { fixText() })
         topBar.addView(fixBtn)
 
+        val undoBtn = makeKey("↶", 0.8f, 22f)
+        undoBtn.setOnClickListener(click { undo() })
+        topBar.addView(undoBtn)
+
+        val snipBtn = makeKey("⚡", 0.8f, 22f)
+        snipBtn.setOnClickListener(click {
+            snippetPanel = true
+            settingsPanel = false
+            clipboardPanel = false
+            emojiPanel = false
+            setInputView(onCreateInputView())
+        })
+        topBar.addView(snipBtn)
+
         if (clipboardEnabled()) {
-            val clipBtn = makeKey("📋", 0.9f, 20f)
+            val clipBtn = makeKey("📋", 0.8f, 20f)
             clipBtn.setOnClickListener(click {
                 saveCurrentClipboard()
                 clipboardPanel = true
                 settingsPanel = false
                 emojiPanel = false
+                snippetPanel = false
                 setInputView(onCreateInputView())
             })
             topBar.addView(clipBtn)
         }
 
-        val setBtn = makeKey("⚙", 0.9f, 22f)
+        val setBtn = makeKey("⚙", 0.8f, 22f)
         setBtn.setOnClickListener(click {
             settingsPanel = true
             clipboardPanel = false
             emojiPanel = false
+            snippetPanel = false
             setInputView(onCreateInputView())
         })
         topBar.addView(setBtn)
@@ -453,7 +547,39 @@ class FixerKeyboard : InputMethodService() {
         }
 
         val space = makeKey("␣", if (symbols) 4f else 3.2f, keyTextSize())
-        space.setOnClickListener(click { currentInputConnection?.commitText(" ", 1) })
+        space.setOnTouchListener(object : View.OnTouchListener {
+            var downX = 0f
+            var startSel = 0
+            var moved = false
+            override fun onTouch(v: View, e: MotionEvent): Boolean {
+                val ic = currentInputConnection ?: return false
+                when (e.action) {
+                    MotionEvent.ACTION_DOWN -> {
+                        downX = e.x
+                        moved = false
+                        val et = ic.getExtractedText(ExtractedTextRequest(), 0)
+                        startSel = et?.selectionStart ?: 0
+                        v.animate().scaleX(0.95f).scaleY(0.95f).setDuration(60).start()
+                    }
+                    MotionEvent.ACTION_MOVE -> {
+                        val dx = e.x - downX
+                        if (abs(dx) > 40f) {
+                            moved = true
+                            val delta = (dx / 30f).toInt()
+                            val newPos = (startSel + delta).coerceAtLeast(0)
+                            ic.setSelection(newPos, newPos)
+                        }
+                    }
+                    MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                        v.animate().scaleX(1f).scaleY(1f).setDuration(60).start()
+                        if (!moved) {
+                            ic.commitText(" ", 1)
+                        }
+                    }
+                }
+                return true
+            }
+        })
         bottom.addView(space)
 
         if (!symbols) {
@@ -475,6 +601,21 @@ class FixerKeyboard : InputMethodService() {
         root.addView(bottom)
 
         return root
+    }
+
+    private fun undo() {
+        val ic = currentInputConnection ?: return
+        val orig = lastOriginal ?: return
+        val fixed = lastFixed ?: return
+        val before = ic.getTextBeforeCursor(fixed.length, 0)?.toString() ?: return
+        if (before == fixed) {
+            ic.beginBatchEdit()
+            ic.deleteSurroundingText(fixed.length, 0)
+            ic.commitText(orig, 1)
+            ic.endBatchEdit()
+            lastOriginal = null
+            lastFixed = null
+        }
     }
 
     private fun fixText() {
@@ -510,12 +651,11 @@ class FixerKeyboard : InputMethodService() {
                         }
                     }
                 }
-                var fixed = sb.toString()
-                if (fixed.isNotEmpty()) {
-                    fixed = fixed.replaceFirstChar { it.lowercase() }
-                }
+                var fixed = cleanup(sb.toString())
 
                 if (fixed.isNotEmpty()) {
+                    lastOriginal = before
+                    lastFixed = fixed
                     ic.beginBatchEdit()
                     ic.deleteSurroundingText(before.length, 0)
                     ic.commitText(fixed, 1)
