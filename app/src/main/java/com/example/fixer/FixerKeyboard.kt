@@ -453,9 +453,15 @@ class FixerKeyboard : InputMethodService() {
     }
 
     private fun fixText() {
-        val ic = currentInputConnection ?: return
-        val before = ic.getTextBeforeCursor(10000, 0)?.toString() ?: return
-        if (before.isBlank()) return
+        handler.post { Toast.makeText(this@FixerKeyboard, "fix: start", Toast.LENGTH_SHORT).show() }
+        val ic = currentInputConnection
+        if (ic == null) {
+            handler.post { Toast.makeText(this@FixerKeyboard, "fix: no ic", Toast.LENGTH_SHORT).show() }
+            return
+        }
+        val before = ic.getTextBeforeCursor(10000, 0)?.toString()
+        handler.post { Toast.makeText(this@FixerKeyboard, "fix: before=[${before?.take(20)}]", Toast.LENGTH_SHORT).show() }
+        if (before.isNullOrBlank()) return
 
         Thread {
             try {
@@ -474,16 +480,8 @@ class FixerKeyboard : InputMethodService() {
                     .post(body)
                     .build()
                 val resp = client.newCall(req).execute().body?.string() ?: ""
-                if (resp.contains("\"error\"")) {
-                    handler.post {
-                        Toast.makeText(
-                            this@FixerKeyboard,
-                            "API error: " + resp.take(300),
-                            Toast.LENGTH_LONG
-                        ).show()
-                    }
-                    return@Thread
-                }
+                handler.post { Toast.makeText(this@FixerKeyboard, "resp: ${resp.take(200)}", Toast.LENGTH_LONG).show() }
+                if (resp.contains("\"error\"")) return@Thread
                 val fixed = JSONObject(resp)
                     .optJSONArray("candidates")?.optJSONObject(0)
                     ?.optJSONObject("content")
@@ -494,23 +492,9 @@ class FixerKeyboard : InputMethodService() {
                     ic.deleteSurroundingText(before.length, 0)
                     ic.commitText(fixed, 1)
                     ic.endBatchEdit()
-                } else {
-                    handler.post {
-                        Toast.makeText(
-                            this@FixerKeyboard,
-                            "Пустой ответ: " + resp.take(300),
-                            Toast.LENGTH_LONG
-                        ).show()
-                    }
                 }
             } catch (e: Exception) {
-                handler.post {
-                    Toast.makeText(
-                        this@FixerKeyboard,
-                        "Ошибка: " + e.message,
-                        Toast.LENGTH_LONG
-                    ).show()
-                }
+                handler.post { Toast.makeText(this@FixerKeyboard, "err: ${e.message}", Toast.LENGTH_LONG).show() }
             }
         }.start()
     }
