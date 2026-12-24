@@ -16,16 +16,14 @@ import android.view.inputmethod.ExtractedTextRequest
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
-import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.FormBody
 import okhttp3.OkHttpClient
 import okhttp3.Request
-import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.concurrent.TimeUnit
 
 class FixerKeyboard : InputMethodService() {
-    private val API_KEY = "AQ.Ab8RN6LLNDocxluZwBFbsJWsacQw5yhniMOhuMBF28m_LgMEVA"
     private val client = OkHttpClient.Builder()
         .connectTimeout(30, TimeUnit.SECONDS)
         .readTimeout(30, TimeUnit.SECONDS)
@@ -458,29 +456,37 @@ class FixerKeyboard : InputMethodService() {
 
         Thread {
             try {
-                val prompt = "Исправь орфографию, пунктуацию и стиль. Верни только исправленный текст без пояснений:\n$before"
-                val json = JSONObject().apply {
-                    put("model", "gemini-4-hydrogen")
-                    put("input", prompt)
-                }
-                val body = json.toString().toRequestBody("application/json".toMediaType())
+                val body = FormBody.Builder()
+                    .add("text", before)
+                    .add("format", "plain")
+                    .add("lang", "ru,en")
+                    .build()
                 val req = Request.Builder()
-                    .url("https://generativelanguage.googleapis.com/v1beta/interactions")
-                    .addHeader("Authorization", "Bearer $API_KEY")
+                    .url("https://speller.yandex.net/services/spellservice.json/checkText")
                     .post(body)
                     .build()
-                val resp = client.newCall(req).execute().body?.string() ?: ""
-                var fixed = ""
-                try {
-                    val obj = JSONObject(resp)
-                    fixed = obj.optJSONArray("candidates")?.optJSONObject(0)
-                        ?.optJSONObject("content")
-                        ?.optJSONArray("parts")?.optJSONObject(0)
-                        ?.optString("text")?.trim() ?: ""
-                    if (fixed.isEmpty()) fixed = obj.optString("output").trim()
-                    if (fixed.isEmpty()) fixed = obj.optString("text").trim()
-                } catch (_: Exception) {}
-                if (fixed.isEmpty()) fixed = resp
+                val resp = client.newCall(req).execute().body?.string() ?: "[]"
+                val arr = JSONArray(resp)
+                val errors = mutableListOf<JSONObject>()
+                for (i in 0 until arr.length()) errors.add(arr.getJSONObject(i))
+                errors.sortByDescending { it.getInt("pos") }
+
+                val sb = StringBuilder(before)
+                for (err in errors) {
+                    val pos = err.getInt("pos")
+                    val len = err.getInt("len")
+                    val variants = err.optJSONArray("s")
+                    if (variants != null && variants.length() > 0) {
+                        val repl = variants.getString(0)
+                        if (pos >= 0 && pos + len <= sb.length) {
+                            sb.replace(pos, pos + len, repl)
+                        }
+                    }
+                }
+                var fixed = sb.toString()
+                if (fixed.isNotEmpty()) {
+                    fixed = fixed.replaceFirstChar { it.lowercase() }
+                }
 
                 if (fixed.isNotEmpty()) {
                     ic.beginBatchEdit()
