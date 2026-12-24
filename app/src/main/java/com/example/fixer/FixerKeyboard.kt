@@ -48,7 +48,7 @@ class FixerKeyboard : InputMethodService() {
     private val enRows = listOf("qwertyuiop", "asdfghjkl", "zxcvbnm")
     private val symRows = listOf("1234567890", "-/:;()$&@\"", ".,?!'[]{}")
     private val emojiRows = listOf(
-        listOf("😀","😃","😄","😁","😆","😅","😂","🤣"),
+        listOf("😀","😃","😄","💋","😆","😅","😂","🤣"),
         listOf("😊","😇","🙂","😉","😍","🥰","😘","😋"),
         listOf("😎","🥳","😏","😒","😞","😔","😢","😭"),
         listOf("😤","😡","🤬","🤯","😳","🥵","🥶","😱")
