@@ -4,7 +4,9 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.LayerDrawable
 import android.inputmethodservice.InputMethodService
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.view.Gravity
@@ -23,14 +25,15 @@ import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONArray
 import org.json.JSONObject
+import java.net.URLEncoder
 import java.util.concurrent.TimeUnit
 import kotlin.math.abs
 
 class FixerKeyboard : InputMethodService() {
     private val client = OkHttpClient.Builder()
-        .connectTimeout(30, TimeUnit.SECONDS)
-        .readTimeout(60, TimeUnit.SECONDS)
-        .writeTimeout(30, TimeUnit.SECONDS)
+        .connectTimeout(20, TimeUnit.SECONDS)
+        .readTimeout(30, TimeUnit.SECONDS)
+        .writeTimeout(20, TimeUnit.SECONDS)
         .build()
 
     private var language = 0 // 0=RU, 1=EN, 2=TR
@@ -40,9 +43,6 @@ class FixerKeyboard : InputMethodService() {
     private var settingsPanel = false
     private var clipboardPanel = false
     private var snippetPanel = false
-
-    private var lastOriginal: String? = null
-    private var lastFixed: String? = null
 
     private lateinit var prefs: android.content.SharedPreferences
     private val handler = Handler(Looper.getMainLooper())
@@ -85,6 +85,13 @@ class FixerKeyboard : InputMethodService() {
         prefs = getSharedPreferences("kb", Context.MODE_PRIVATE)
     }
 
+    override fun onWindowShown() {
+        super.onWindowShown()
+        if (Build.VERSION.SDK_INT >= 31) {
+            try { window?.window?.setBackgroundBlurRadius(60) } catch (_: Exception) {}
+        }
+    }
+
     override fun onStartInputView(info: EditorInfo?, restarting: Boolean) {
         super.onStartInputView(info, restarting)
         saveCurrentClipboard()
@@ -107,25 +114,31 @@ class FixerKeyboard : InputMethodService() {
         } catch (_: Exception) {}
     }
 
-    private fun keyBg(): GradientDrawable {
+    private fun keyBg(): LayerDrawable {
         val t = theme()
         val top: Int
         val bottom: Int
         val stroke: Int
         when (t) {
-            0 -> { top = 0x55FFFFFF.toInt(); bottom = 0x18FFFFFF.toInt(); stroke = 0x66FFFFFF.toInt() }
-            1 -> { top = 0x66CC99FF.toInt(); bottom = 0x22AA66FF.toInt(); stroke = 0x80CC99FF.toInt() }
-            2 -> { top = 0x6699FFCC.toInt(); bottom = 0x2255CC88.toInt(); stroke = 0x8099FFCC.toInt() }
-            3 -> { top = 0x66FF99CC.toInt(); bottom = 0x22CC5588.toInt(); stroke = 0x80FF99CC.toInt() }
-            4 -> { top = 0xFF3A3A3C.toInt(); bottom = 0xFF2C2C2E.toInt(); stroke = 0xFF4A4A4C.toInt() }
-            else -> { top = 0xFFFFFFFF.toInt(); bottom = 0xFFE5E5EA.toInt(); stroke = 0xFFCCCCCC.toInt() }
+            0 -> { top = 0x88E0F0FF.toInt(); bottom = 0x223A6EA8.toInt(); stroke = 0x99FFFFFF.toInt() }
+            1 -> { top = 0x88D9B8FF.toInt(); bottom = 0x224A2A8A.toInt(); stroke = 0x99FFFFFF.toInt() }
+            2 -> { top = 0x88B8FFD9.toInt(); bottom = 0x222A8A5A.toInt(); stroke = 0x99FFFFFF.toInt() }
+            3 -> { top = 0x88FFB8D9.toInt(); bottom = 0x228A2A5A.toInt(); stroke = 0x99FFFFFF.toInt() }
+            4 -> { top = 0xCC4A4A50.toInt(); bottom = 0xCC26262A.toInt(); stroke = 0x99FFFFFF.toInt() }
+            else -> { top = 0xEEFFFFFF.toInt(); bottom = 0xEEC8C8D0.toInt(); stroke = 0x99FFFFFF.toInt() }
         }
-        return GradientDrawable().apply {
+        val base = GradientDrawable().apply {
             orientation = GradientDrawable.Orientation.TOP_BOTTOM
             colors = intArrayOf(top, bottom)
             setStroke(2, stroke)
-            cornerRadius = 24f
+            cornerRadius = 26f
         }
+        val gloss = GradientDrawable().apply {
+            orientation = GradientDrawable.Orientation.TOP_BOTTOM
+            colors = intArrayOf(0x55FFFFFF.toInt(), 0x00FFFFFF)
+            cornerRadius = 26f
+        }
+        return LayerDrawable(arrayOf(base, gloss))
     }
 
     private fun keyTextColor(): Int = if (theme() == 5) 0xFF111111.toInt() else Color.WHITE
@@ -136,6 +149,7 @@ class FixerKeyboard : InputMethodService() {
         tv.textSize = textSize
         tv.gravity = Gravity.CENTER
         tv.setTextColor(keyTextColor())
+        tv.setShadowLayer(3f, 0f, 1f, 0x99000000.toInt())
         tv.background = keyBg()
         tv.layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, weight).apply {
             setMargins(4, 5, 4, 5)
@@ -199,12 +213,12 @@ class FixerKeyboard : InputMethodService() {
         val c1: Int
         val c2: Int
         when (t) {
-            0 -> { c1 = 0xCC1A1D28.toInt(); c2 = 0xE6101218.toInt() }
-            1 -> { c1 = 0xCC1A1228.toInt(); c2 = 0xE6100818.toInt() }
-            2 -> { c1 = 0xCC12281A.toInt(); c2 = 0xE6081810.toInt() }
-            3 -> { c1 = 0xCC28121A.toInt(); c2 = 0xE6180810.toInt() }
-            4 -> { c1 = 0xFF1C1C1E.toInt(); c2 = 0xFF1C1C1E.toInt() }
-            else -> { c1 = 0xFFE5E5EA.toInt(); c2 = 0xFFD1D1D6.toInt() }
+            0 -> { c1 = 0xDD0E1622.toInt(); c2 = 0xEE070B12.toInt() }
+            1 -> { c1 = 0xDD1A0E22.toInt(); c2 = 0xEE0E0712.toInt() }
+            2 -> { c1 = 0xDD0E2216.toInt(); c2 = 0xEE07120B.toInt() }
+            3 -> { c1 = 0xDD220E16.toInt(); c2 = 0xEE12070B.toInt() }
+            4 -> { c1 = 0xFF1C1C1E.toInt(); c2 = 0xFF141416.toInt() }
+            else -> { c1 = 0xFFE8E8F0.toInt(); c2 = 0xFFD0D0DA.toInt() }
         }
         return GradientDrawable().apply {
             orientation = GradientDrawable.Orientation.TOP_BOTTOM
@@ -388,15 +402,11 @@ class FixerKeyboard : InputMethodService() {
 
         val topBar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
-            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 90)
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 95)
         }
-        val fixBtn = makeKey("✨ Исправить", 2.5f, 18f)
+        val fixBtn = makeKey("✨ Исправить", 2.6f, 18f)
         fixBtn.setOnClickListener(click { fixText() })
         topBar.addView(fixBtn)
-
-        val undoBtn = makeKey("↶", 0.8f, 22f)
-        undoBtn.setOnClickListener(click { undo() })
-        topBar.addView(undoBtn)
 
         val snipBtn = makeKey("⚡", 0.8f, 22f)
         snipBtn.setOnClickListener(click {
@@ -595,58 +605,42 @@ class FixerKeyboard : InputMethodService() {
         return root
     }
 
-    private fun undo() {
-        val ic = currentInputConnection ?: return
-        val orig = lastOriginal ?: return
-        val fixed = lastFixed ?: return
-        val before = ic.getTextBeforeCursor(fixed.length, 0)?.toString() ?: return
-        if (before == fixed) {
-            ic.beginBatchEdit()
-            ic.deleteSurroundingText(fixed.length, 0)
-            ic.commitText(orig, 1)
-            ic.endBatchEdit()
-            lastOriginal = null
-            lastFixed = null
-        }
-    }
-
     private fun fixText() {
         val ic = currentInputConnection ?: return
         val before = ic.getTextBeforeCursor(10000, 0)?.toString() ?: return
         if (before.isBlank()) return
 
         Thread {
+            val prompt = "Исправь орфографию, пунктуацию и стиль. Верни только исправленный текст без пояснений. Первая буква всегда строчная:\n$before"
+            var fixed = ""
             try {
-                val system = "Ты редактор. Исправь орфографию, пунктуацию и стиль. Верни только исправленный текст, без пояснений. Первая буква всегда строчная."
-                val json = JSONObject().apply {
-                    put("model", "openai")
-                    put("messages", JSONArray().put(JSONObject().apply {
-                        put("role", "system")
-                        put("content", system)
-                    }).put(JSONObject().apply {
-                        put("role", "user")
-                        put("content", before)
-                    }))
-                }
-                val body = json.toString().toRequestBody("application/json".toMediaType())
-                val req = Request.Builder()
-                    .url("https://text.pollinations.ai/")
-                    .post(body)
-                    .build()
-                val fixed = client.newCall(req).execute().body?.string()?.trim() ?: ""
+                val url = "https://hercai.onrender.com/v3/text?prompt=" + URLEncoder.encode(prompt, "UTF-8")
+                val req = Request.Builder().url(url).get().build()
+                val resp = client.newCall(req).execute().body?.string() ?: ""
+                fixed = JSONObject(resp).optString("reply").trim()
+            } catch (_: Exception) {}
 
-                if (fixed.isNotEmpty()) {
-                    lastOriginal = before
-                    lastFixed = fixed
-                    ic.beginBatchEdit()
-                    ic.deleteSurroundingText(before.length, 0)
-                    ic.commitText(fixed, 1)
-                    ic.endBatchEdit()
-                } else {
-                    ic.commitText("\n[EMPTY]", 1)
-                }
-            } catch (e: Exception) {
-                ic.commitText("\n[ERR: ${e.message}]", 1)
+            if (fixed.isEmpty()) {
+                try {
+                    val json = JSONObject().apply {
+                        put("model", "openai")
+                        put("messages", JSONArray().put(JSONObject().apply {
+                            put("role", "user")
+                            put("content", prompt)
+                        }))
+                    }
+                    val body = json.toString().toRequestBody("application/json".toMediaType())
+                    val req = Request.Builder().url("https://text.pollinations.ai/").post(body).build()
+                    val resp = client.newCall(req).execute().body?.string()?.trim() ?: ""
+                    if (!resp.contains("limit", true)) fixed = resp
+                } catch (_: Exception) {}
+            }
+
+            if (fixed.isNotEmpty()) {
+                ic.beginBatchEdit()
+                ic.deleteSurroundingText(before.length, 0)
+                ic.commitText(fixed, 1)
+                ic.endBatchEdit()
             }
         }.start()
     }
