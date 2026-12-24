@@ -466,7 +466,7 @@ class FixerKeyboard : InputMethodService() {
                 val body = json.toString().toRequestBody("application/json".toMediaType())
                 val req = Request.Builder()
                     .url("https://generativelanguage.googleapis.com/v1beta/interactions")
-                    .addHeader("x-goog-api-key", API_KEY)
+                    .addHeader("Authorization", "Bearer $API_KEY")
                     .post(body)
                     .build()
                 val resp = client.newCall(req).execute().body?.string() ?: ""
