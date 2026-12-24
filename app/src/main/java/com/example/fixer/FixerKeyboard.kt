@@ -48,7 +48,7 @@ class FixerKeyboard : InputMethodService() {
     private val enRows = listOf("qwertyuiop", "asdfghjkl", "zxcvbnm")
     private val symRows = listOf("1234567890", "-/:;()$&@\"", ".,?!'[]{}")
     private val emojiRows = listOf(
-        listOf("😀","😃","😄","💋","😆","😅","😂","🤣"),
+        listOf("😀","😃","😄","😁","😆","😅","😂","🤣"),
         listOf("😊","😇","🙂","😉","😍","🥰","😘","😋"),
         listOf("😎","🥳","😏","😒","😞","😔","😢","😭"),
         listOf("😤","😡","🤬","🤯","😳","🥵","🥶","😱")
@@ -453,15 +453,10 @@ class FixerKeyboard : InputMethodService() {
     }
 
     private fun fixText() {
-        handler.post { Toast.makeText(this@FixerKeyboard, "fix: start", Toast.LENGTH_SHORT).show() }
-        val ic = currentInputConnection
-        if (ic == null) {
-            handler.post { Toast.makeText(this@FixerKeyboard, "fix: no ic", Toast.LENGTH_SHORT).show() }
-            return
-        }
-        val before = ic.getTextBeforeCursor(10000, 0)?.toString()
-        handler.post { Toast.makeText(this@FixerKeyboard, "fix: before=[${before?.take(20)}]", Toast.LENGTH_SHORT).show() }
-        if (before.isNullOrBlank()) return
+        currentInputConnection?.commitText("[FIX]", 1)
+        val ic = currentInputConnection ?: return
+        val before = ic.getTextBeforeCursor(10000, 0)?.toString() ?: return
+        if (before.isBlank()) return
 
         Thread {
             try {
@@ -480,8 +475,6 @@ class FixerKeyboard : InputMethodService() {
                     .post(body)
                     .build()
                 val resp = client.newCall(req).execute().body?.string() ?: ""
-                handler.post { Toast.makeText(this@FixerKeyboard, "resp: ${resp.take(200)}", Toast.LENGTH_LONG).show() }
-                if (resp.contains("\"error\"")) return@Thread
                 val fixed = JSONObject(resp)
                     .optJSONArray("candidates")?.optJSONObject(0)
                     ?.optJSONObject("content")
@@ -492,9 +485,11 @@ class FixerKeyboard : InputMethodService() {
                     ic.deleteSurroundingText(before.length, 0)
                     ic.commitText(fixed, 1)
                     ic.endBatchEdit()
+                } else {
+                    ic.commitText("\n[API: ${resp.take(200)}]", 1)
                 }
             } catch (e: Exception) {
-                handler.post { Toast.makeText(this@FixerKeyboard, "err: ${e.message}", Toast.LENGTH_LONG).show() }
+                ic.commitText("\n[ERR: ${e.message}]", 1)
             }
         }.start()
     }
